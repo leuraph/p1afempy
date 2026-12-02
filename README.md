@@ -97,7 +97,19 @@ Also, this repo includes some functionalities that were not provided in the orig
   \nabla\phi_i|_T \cdot \nabla\phi_j|_T,
   $$
   where $u_N \in \mathbb P_1(\mathcal T_N)$ and $\mu:\mathbb R \to \mathbb R$
-  is any function. See `solvers.get_weighted_stiffness_matrix`
+  is any function. See `solvers.get_weighted_stiffness_matrix`.
+
+- vectorized assembly of terms of the form
+  $$
+  \int_\Omega f( |\nabla u_N(x)|^2 )~\mathrm{d}x
+  =
+  \sum_T |T| f\big( \big|\nabla u_N|_T\big|^2 \big),
+  $$
+  where $u_N \in \mathbb P_1(\mathcal T_N)$
+  (hence, its gradient is constant on each triangle,
+  turning exact integration into a simple sum)
+  and $f:\mathbb R \to \mathbb R$ is any function.
+  See `solvers.integrate_nonlinearity_of_gradient_p1_squared`.
 ## Data structures
 
 Regarding the underlying data structures used, we follow the original code as closely as possible, i.e.
