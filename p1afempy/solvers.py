@@ -673,6 +673,104 @@ def get_weighted_stiffness_matrix(
     return weighted_stiffness_matrx
 
 
+def integrate_nonlinearity_of_gradient_p1_squared(
+        coordinates: CoordinatesType,
+        elements: ElementsType,
+        u: np.ndarray,
+        f: BoundaryConditionType
+) -> float:
+    """
+    evaluates the expression
+    int_Omega f(|nabla u|^2) dx,
+    where u is a P1FEM function
+
+    parameters
+    ----------
+    coordinates: CoordinatesType
+    elements: ElementsType
+    u: np.ndarray
+    f: BoundaryConditionType
+
+    returns
+    -------
+    result: float
+        numerical value of the integral
+    
+    note
+    ----
+    The integration can be done exactly without
+    using any quadrature rule because nabla u
+    is piecewise constant
+    """
+
+    z0 = coordinates[elements[:, 0]]
+    z1 = coordinates[elements[:, 1]]
+    z2 = coordinates[elements[:, 2]]
+
+    dz1 = z1 - z0
+    dz2 = z2 - z0
+
+    alpha = dz1[:, 0]
+    beta = dz2[:, 0]
+    gamma = dz1[:, 1]
+    delta = dz2[:, 1]
+
+    # Areas correspond to half the determinant of the
+    # coordinate transformation Phi_T : \hat{T} -> T
+    areas = 0.5 * (alpha * delta - beta * gamma)
+
+    u_0 = u[elements[:, 0]]
+    u_1 = u[elements[:, 1]]
+    u_2 = u[elements[:, 2]]
+
+    # The following represents the argument
+    # passed to the nonlinearity f, i.e., the expression
+    # |\nabla u_N|^2
+    # in a vectorized fashion, i.e., every entry represents
+    # the argument evaluated on an element
+    f_arg = (1./(4*areas*areas)) * (
+        u_0*(
+            u_0*(
+                -alpha*(-alpha + beta)
+                + beta*(-alpha + beta)
+                - delta*(-delta + gamma)
+                + gamma*(-delta + gamma)
+            )
+            + u_1*(
+                alpha*beta - beta**2 - delta**2 + delta*gamma
+            )
+            + u_2*(
+                -alpha**2 + alpha*beta + delta*gamma - gamma**2
+            )) 
+        +
+        u_1*(
+            u_0*(
+                -beta*(-alpha + beta) + delta*(-delta + gamma)
+            ) 
+            + 
+            u_1*(
+                beta**2 + delta**2
+                ) 
+            +
+            u_2*(
+                -alpha*beta - delta*gamma
+            ))
+        + u_2*(
+            u_0*(
+                alpha*(-alpha + beta) - gamma*(-delta + gamma)
+            ) 
+            + u_1*(
+                -alpha*beta - delta*gamma
+            ) 
+            + u_2*(
+                alpha**2 + gamma**2
+            )))
+    
+
+    f_eval = f(f_arg)
+    return np.inner(areas, f_eval)
+
+
 def get_right_hand_side_using_quadrature_rule(
         coordinates: CoordinatesType,
         elements: ElementsType,
