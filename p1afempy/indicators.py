@@ -84,3 +84,59 @@ def compute_eta_r(x: np.ndarray,
     fsT = f((coordinates[elements[:, 0]]+(d21+d31) / 3.))
     etaR = etaR + np.square(0.5 * area2 * fsT)
     return etaR
+
+
+def compute_eta_z(x: np.ndarray,
+                  coordinates: data_structures.CoordinatesType,
+                  elements: data_structures.ElementsType) -> np.ndarray:
+    """
+    Compute the Zienkiewicz-Zhu (ZZ) indicators for a P1 function.
+
+    The Clément interpolant recovers a continuous P1 gradient by averaging
+    the element gradients at each vertex, weighted by the triangle areas.
+
+    parameters
+    ----------
+    x: np.ndarray
+        Nodal values of the P1 function, of shape (N,) or (N, 1).
+    coordinates: data_structures.CoordinatesType
+        Coordinates of the N vertices.
+    elements: data_structures.ElementsType
+        Vertex indices of the M counterclockwise triangles.
+
+    returns
+    -------
+    eta_z: np.ndarray
+        Squared L2 norm of the gradient recovery error on each triangle,
+        of shape (M,). The global estimator is np.sqrt(eta_z.sum()).
+    """
+    coordinates = np.asarray(coordinates, dtype=float)
+    x = np.asarray(x, dtype=float).reshape(len(coordinates))
+    d21, d31 = mesh.get_directional_vectors(coordinates, elements)
+    area2 = d21[:, 0] * d31[:, 1] - d21[:, 1] * d31[:, 0]
+
+    # Element gradients multiplied by twice the triangle area.
+    u21 = x[elements[:, 1]] - x[elements[:, 0]]
+    u31 = x[elements[:, 2]] - x[elements[:, 0]]
+    weighted_dx = d31[:, 1] * u21 - d21[:, 1] * u31
+    weighted_dy = d21[:, 0] * u31 - d31[:, 0] * u21
+
+    vertices = elements.ravel().astype(np.intp, copy=False)
+
+    def patch_sum(values: np.ndarray) -> np.ndarray:
+        # Each triangle contributes once to each of its three vertices.
+        return np.bincount(vertices, weights=np.repeat(values, 3))
+
+    patch_area2 = patch_sum(area2)
+    eta_z = np.zeros(len(elements))
+    for weighted_derivative in (weighted_dx, weighted_dy):
+        # A subset of the mesh may leave some vertices unused.
+        recovered = np.divide(
+            patch_sum(weighted_derivative), patch_area2,
+            out=np.zeros_like(patch_area2, dtype=float), where=patch_area2 > 0)
+        derivative = weighted_derivative / area2
+        error = derivative[:, None] - recovered[elements]
+
+        # The local P1 mass matrix is |T|/12 times (I + ones(3, 3)).
+        eta_z += np.sum(error**2, axis=1) + np.sum(error, axis=1)**2
+    return area2 * eta_z / 24.
