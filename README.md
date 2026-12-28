@@ -25,7 +25,7 @@ are implemented in this repo as well (ticked boxes) and which are not (yet) (unt
 - [x] `coarsenNVB.m`
 - [ ] `computeEtaH.m`
 - [x] `computeEtaR.m`
-- [ ] `computeEtaZ.m`
+- [x] `computeEtaZ.m`
 - [ ] `example1/`
 - [ ] `example2/`
 - [x] `provideGeometricData.m`
@@ -223,8 +223,9 @@ We proceed as follows.
 
 1. Define the BVP by defining the corresponding functions.
 2. Read the initial mesh (unit square).
-3. Refine it a few times to get a reasonable mesh (`refine_nvb`).
+3. Refine it a few times to get a reasonable mesh (`refineNVB`).
 4. Solve the problem on this mesh (`solve_laplace`).
+5. Estimate the gradient error with the Zienkiewicz-Zhu estimator (`compute_eta_z`).
 
 The script to do so may look like this.
 
@@ -290,7 +291,7 @@ def main() -> None:
         marked_elements = np.arange(elements.shape[0])
 
         # refine the mesh and boundary conditions
-        coordinates, elements, boundary_conditions = \
+        coordinates, elements, boundary_conditions, _ = \
             p1afempy.refinement.refineNVB(
                 coordinates=coordinates,
                 elements=elements,
@@ -303,6 +304,10 @@ def main() -> None:
         dirichlet=boundary_conditions[0],
         neumann=boundary_conditions[1],
         f=f, g=g, uD=uD)
+
+    # Each entry is a squared local indicator for marking triangles.
+    eta_z = p1afempy.indicators.compute_eta_z(x, coordinates, elements)
+    print("ZZ error estimate", np.sqrt(eta_z.sum()))
 
 
 if __name__ == '__main__':

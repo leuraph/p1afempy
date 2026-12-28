@@ -9,6 +9,50 @@ import example_setup
 
 class IndicatorTest(unittest.TestCase):
 
+    def test_compute_eta_z_affine(self) -> None:
+        coordinates, elements, _ = mesh.get_unit_square_mesh(3, 2)
+        x = 2. * coordinates[:, 0] - 3. * coordinates[:, 1] + 1.
+
+        eta_z = indicators.compute_eta_z(x, coordinates, elements)
+
+        # The gradient is constant, so recovery must reproduce it exactly.
+        np.testing.assert_allclose(eta_z, np.zeros(len(elements)), atol=1e-28)
+
+    def test_compute_eta_z_unequal_areas(self) -> None:
+        coordinates = np.array([[0, 0], [1, 0], [2, 1], [0, 1]],
+                               dtype=np.uint32)
+        elements = np.array([[1, 2, 0], [2, 3, 0]], dtype=np.uint64)
+        x = np.array([0., 1., 0., 0.])
+
+        eta_z = indicators.compute_eta_z(x, coordinates, elements)
+
+        # The gradients are (1, -2) and (0, 0). Areas 1/2 and 1 give the
+        # shared vertices the recovered gradient (1, -2)/3. The integral
+        # of (phi_0 + phi_2)^2 on each triangle is half its area.
+        np.testing.assert_allclose(eta_z, [5 / 9, 5 / 18])
+
+    def test_compute_eta_z_interior_vertex(self) -> None:
+        coordinates = np.array([[0., 0.], [1., 0.], [1., 1.], [0., 1.],
+                                [0.5, 0.5]])
+        elements = np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]])
+        x = np.array([[0.], [0.], [0.], [0.], [1.]])
+
+        eta_z = indicators.compute_eta_z(x, coordinates, elements)
+
+        # The four gradients cancel at the centre. On the bottom triangle
+        # the gradient errors at the vertices are (-1, 1), (1, 1), (0, 2).
+        np.testing.assert_allclose(eta_z, np.full(4, 0.5))
+
+    def test_compute_eta_z_unused_vertex(self) -> None:
+        coordinates, elements, _ = mesh.get_unit_square_mesh(1, 1)
+        x = np.array([0., 1., 0., 0.])
+
+        # Restricting to the first triangle leaves vertex 2 unused.
+        with np.errstate(divide='raise', invalid='raise'):
+            eta_z = indicators.compute_eta_z(x, coordinates, elements[:1])
+
+        np.testing.assert_array_equal(eta_z, [0.])
+
     def test_compute_eta_r(self) -> None:
         path_to_coordinates = Path(
             'tests/data/laplace_example/coordinates.dat')
